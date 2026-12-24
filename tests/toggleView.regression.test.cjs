@@ -1,33 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
-const path = require('node:path');
-const fs = require('node:fs/promises');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
+const { dataTablesVersions, dataTablesScripts, runFixture } = require('./support/browser.cjs');
 
-const runFile = promisify(execFile);
-const browserProject = path.join(__dirname, 'browser', 'HTMLExtensions.Browser.csproj');
-
-const distRoot = path.join(__dirname, '..', 'dist');
-const toggleViewScriptPath = path.join(distRoot, 'datatables.toggleView.js');
-
-function createFixtureHtml() {
+function createFixtureHtml(version) {
   return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>toggleView regression</title>
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
+    ${dataTablesScripts(version, ['responsive'])}
     <script src="/dist/datatables.toggleView.js"></script>
   </head>
   <body>
     <table id="tblToggleRegression" style="width: 100%"></table>
     <script>
-      window.__toggleMetrics = {
+      window.__hfxMetrics = {
         selectedRowsCalls: 0,
         selectedColumnsCalls: 0,
         selectedCellsCalls: 0,
@@ -68,7 +56,7 @@ function createFixtureHtml() {
                 });
 
               if (touchesSelection && isTargetTable) {
-                window.__toggleMetrics[metricName] += 1;
+                window.__hfxMetrics[metricName] += 1;
               }
             } catch (_) {}
 
@@ -94,7 +82,7 @@ function createFixtureHtml() {
                 density: density || null
               };
 
-              window.__toggleMetrics.toolbarApplyCalls.push(snapshot);
+              window.__hfxMetrics.toolbarApplyCalls.push(snapshot);
 
               try {
                 var $wrap = $(api.table().container());
@@ -136,7 +124,7 @@ function createFixtureHtml() {
             scrollX: '100%'
           });
 
-          window.__toggleMetrics.initialMode = window.hfxToggleViewMode(api, api.init());
+          window.__hfxMetrics.initialMode = window.hfxToggleViewMode(api, api.init());
 
           var $initialWrap = $(api.table().container());
           var $initialTable = $(api.table().node());
@@ -152,35 +140,35 @@ function createFixtureHtml() {
           api.order([[3, 'desc']]).draw();
 
           var firstToggle = window.hfxToggleView(api);
-          window.__toggleMetrics.afterFirstMode = window.hfxToggleViewMode(firstToggle, firstToggle.init());
-          window.__toggleMetrics.searchAfterFirst = firstToggle.search();
-          window.__toggleMetrics.columnSearchAfterFirst = firstToggle.column(2).search();
-          window.__toggleMetrics.orderAfterFirst = firstToggle.order();
-          window.__toggleMetrics.toolbarStateAfterFirst = {
+          window.__hfxMetrics.afterFirstMode = window.hfxToggleViewMode(firstToggle, firstToggle.init());
+          window.__hfxMetrics.searchAfterFirst = firstToggle.search();
+          window.__hfxMetrics.columnSearchAfterFirst = firstToggle.column(2).search();
+          window.__hfxMetrics.orderAfterFirst = firstToggle.order();
+          window.__hfxMetrics.toolbarStateAfterFirst = {
             buttonsAlign: $(firstToggle.table().container()).attr('data-hfx-toolbar-buttons-align') || null,
             filterAlign: $(firstToggle.table().container()).attr('data-hfx-toolbar-filter-align') || null,
             density: $(firstToggle.table().container()).attr('data-hfx-toolbar-density') || null
           };
 
           var secondToggle = window.hfxToggleView(firstToggle);
-          window.__toggleMetrics.afterSecondMode = window.hfxToggleViewMode(secondToggle, secondToggle.init());
-          window.__toggleMetrics.searchAfterSecond = secondToggle.search();
-          window.__toggleMetrics.columnSearchAfterSecond = secondToggle.column(2).search();
-          window.__toggleMetrics.orderAfterSecond = secondToggle.order();
-          window.__toggleMetrics.toolbarStateAfterSecond = {
+          window.__hfxMetrics.afterSecondMode = window.hfxToggleViewMode(secondToggle, secondToggle.init());
+          window.__hfxMetrics.searchAfterSecond = secondToggle.search();
+          window.__hfxMetrics.columnSearchAfterSecond = secondToggle.column(2).search();
+          window.__hfxMetrics.orderAfterSecond = secondToggle.order();
+          window.__hfxMetrics.toolbarStateAfterSecond = {
             buttonsAlign: $(secondToggle.table().container()).attr('data-hfx-toolbar-buttons-align') || null,
             filterAlign: $(secondToggle.table().container()).attr('data-hfx-toolbar-filter-align') || null,
             density: $(secondToggle.table().container()).attr('data-hfx-toolbar-density') || null
           };
-          window.__toggleMetrics.hasSelectExtension = !!(
+          window.__hfxMetrics.hasSelectExtension = !!(
             secondToggle.settings &&
             secondToggle.settings()[0] &&
             secondToggle.settings()[0]._select
           );
         } catch (error) {
-          window.__toggleMetrics.error = String((error && error.stack) || error);
+          window.__hfxMetrics.error = String((error && error.stack) || error);
         } finally {
-          window.__toggleMetrics.done = true;
+          window.__hfxMetrics.done = true;
         }
       });
     </script>
@@ -188,65 +176,14 @@ function createFixtureHtml() {
 </html>`;
 }
 
-async function startServer() {
-  const fixtureHtml = createFixtureHtml();
-
-  const server = http.createServer(async (request, response) => {
-    try {
-      if (!request.url || request.url === '/' || request.url === '/toggleView-regression.html') {
-        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        response.end(fixtureHtml);
-        return;
-      }
-
-      if (request.url === '/dist/datatables.toggleView.js') {
-        const content = await fs.readFile(toggleViewScriptPath, 'utf8');
-        response.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-        response.end(content);
-        return;
-      }
-
-      response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end('Not found');
-    } catch (error) {
-      response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end(String(error));
-    }
-  });
-
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-
-  const address = server.address();
-  return {
-    baseUrl: `http://127.0.0.1:${address.port}`,
-    close: () =>
-      new Promise((resolve, reject) => {
-        server.close(error => {
-          if (error) reject(error);
-          else resolve();
-        });
-      })
-  };
-}
-
-for (const [width, height] of [[1280, 800], [390, 640]]) {
-  test(`toggleView skips selection preservation work for non-select tables at ${width}x${height}`, async () => {
-    const server = await startServer();
-
-    try {
-      const { stdout } = await runFile('dotnet', [
-        'run', '--project', browserProject, '--configuration', 'Release', '--verbosity', 'quiet', '--',
-        `${server.baseUrl}/toggleView-regression.html`, String(width), String(height)
-      ], {
-        timeout: 120000,
-        maxBuffer: 10 * 1024 * 1024
+for (const version of dataTablesVersions) {
+  for (const [width, height] of [[1280, 800], [390, 640]]) {
+    test(`toggleView skips selection preservation work for non-select tables on DataTables ${version.core} at ${width}x${height}`, async () => {
+      const { metrics, pageErrors, consoleErrors } = await runFixture(createFixtureHtml(version), {
+        name: `toggleView-${version.core}`,
+        width,
+        height
       });
-      const resultLine = stdout.split(/\r?\n/).find(line => line.startsWith('HTMLEXTENSIONS_RESULT:'));
-      assert.ok(resultLine, `Browser runner did not return metrics: ${stdout}`);
-      const { metrics, pageErrors, consoleErrors } = JSON.parse(resultLine.slice('HTMLEXTENSIONS_RESULT:'.length));
 
       assert.equal(metrics.error, null);
       assert.equal(metrics.hasSelectExtension, false);
@@ -282,8 +219,6 @@ for (const [width, height] of [[1280, 800], [390, 640]]) {
 
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(consoleErrors, []);
-    } finally {
-      await server.close();
-    }
-  });
+    });
+  }
 }
