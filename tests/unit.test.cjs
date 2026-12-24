@@ -131,10 +131,11 @@ for (const [versionName, dataTablesSource] of Object.entries(dataTablesVersions)
       const { api } = await createTable(
         ctx,
         [['x', 'b', 'c']],
-        [rule({ operator: 'eq', value: 'x' }, { css: { margin: '12px', border: '1px solid red' } })],
+        [rule({ operator: 'eq', value: 'x' }, { css: { margin: '12px', border: '1px solid red', paddingLeft: '12px' } })],
         {
           createdRow(row) {
-            row.cells[0].style.cssText = 'margin-left: 7px; border-left-color: green !important;';
+            row.cells[0].style.cssText =
+              'margin-left: 7px; border-left-color: green !important; padding-left: 7px; padding-inline-start: 5px;';
           },
         }
       );
@@ -145,6 +146,9 @@ for (const [versionName, dataTablesSource] of Object.entries(dataTablesVersions)
       assert.equal(style.marginTop, '');
       assert.equal(style.borderLeftColor, 'green');
       assert.equal(style.getPropertyPriority('border-left-color'), 'important');
+      assert.equal(style.paddingLeft, '7px');
+      assert.equal(style.paddingInlineStart, '5px');
+      assert.ok(Array.from(style).indexOf('padding-left') < Array.from(style).indexOf('padding-inline-start'));
     });
 
     await t.test('responsive child rows are highlighted and cleared', async (ctx) => {

@@ -55,19 +55,20 @@
       var before = inlineDeclarations(style);
       jQuery(this).css(styles);
       var after = inlineDeclarations(style);
-      var log = styleLogs.get(this) || new Map();
-      new Set([].concat(Array.from(before.keys()), Array.from(after.keys()))).forEach(function (name) {
+      var record = styleLogs.get(this) || { originalOrder: Array.from(before.keys()), changes: new Map() };
+      var changes = record.changes;
+      new Set(Array.from(before.keys()).concat(Array.from(after.keys()))).forEach(function (name) {
         var original = before.get(name);
         var applied = after.get(name);
         if (sameDeclaration(original, applied)) return;
-        var previous = log.get(name);
-        log.set(name, {
+        var previous = changes.get(name);
+        changes.set(name, {
           original: previous && sameDeclaration(previous.applied, original) ? previous.original : original,
           applied: applied,
         });
       });
-      if (!log.size || !row) return;
-      styleLogs.set(this, log);
+      if (!changes.size || !row) return;
+      styleLogs.set(this, record);
       var elements = styledByRow.get(row);
       if (!elements) {
         elements = new Set();
@@ -82,32 +83,43 @@
     if (!elements) return;
     styledByRow.delete(row);
     elements.forEach(function (el) {
-      var log = styleLogs.get(el);
-      if (!log) return;
+      var record = styleLogs.get(el);
+      if (!record) return;
       styleLogs.delete(el);
       var style = el.style;
       var retained = inlineDeclarations(style);
       var restore = new Map();
-      log.forEach(function (entry, name) {
+      record.changes.forEach(function (entry, name) {
         // A later inline change belongs to its writer, including a change in priority.
         if (!sameDeclaration(retained.get(name), entry.applied)) return;
         retained.delete(name);
-        restore.set(name, entry.original);
+        if (entry.original) restore.set(name, entry.original);
       });
+
+      // Insert restored declarations beside their original neighbors. Declaration order
+      // affects the cascade when a logical property and its physical counterpart overlap.
+      var order = Array.from(retained.keys());
+      var next = null;
+      record.originalOrder
+        .slice()
+        .reverse()
+        .forEach(function (name) {
+          if (restore.has(name)) {
+            order.splice(next === null ? order.length : order.indexOf(next), 0, name);
+            next = name;
+          } else if (retained.has(name)) {
+            next = name;
+          }
+        });
       restore.forEach(function (_, name) {
-        style.removeProperty(name);
+        if (order.indexOf(name) === -1) order.push(name);
       });
-      restore.forEach(function (entry, name) {
-        if (entry) style.setProperty(name, entry.value, entry.priority);
+      var restored = el.ownerDocument.createElement('span').style;
+      order.forEach(function (name) {
+        var entry = restore.get(name) || retained.get(name);
+        restored.setProperty(name, entry.value, entry.priority);
       });
-      retained.forEach(function (entry, name) {
-        if (
-          style.getPropertyValue(name) !== entry.value ||
-          style.getPropertyPriority(name) !== entry.priority
-        ) {
-          style.setProperty(name, entry.value, entry.priority);
-        }
-      });
+      if (style.cssText !== restored.cssText) style.cssText = restored.cssText;
     });
   }
 
