@@ -9,10 +9,10 @@ if (args is ["--install"]) {
     return;
 }
 
-if (args.Length != 3 || !Uri.TryCreate(args[0], UriKind.Absolute, out var url)
+if (args.Length != 4 || !Uri.TryCreate(args[0], UriKind.Absolute, out var url)
     || url.Scheme != "http" || url.Host != "127.0.0.1"
     || !int.TryParse(args[1], out var width) || !int.TryParse(args[2], out var height)) {
-    throw new ArgumentException("Expected a local fixture URL, viewport width, and viewport height.");
+    throw new ArgumentException("Expected a local fixture URL, viewport width, viewport height, and fixture name.");
 }
 
 await using var session = await HtmlBrowser.OpenSessionAsync("about:blank", headless: true,
@@ -27,16 +27,16 @@ session.Page.Console += (_, message) => {
 await session.Page.GotoAsync(url.AbsoluteUri, new PageGotoOptions {
     WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000
 });
-await session.Page.WaitForFunctionAsync("() => window.__toggleMetrics?.done === true",
+await session.Page.WaitForFunctionAsync("() => window.__hfxMetrics?.done === true",
     options: new PageWaitForFunctionOptions { Timeout = 30000 });
-var metricsJson = await session.Page.EvaluateAsync<string>("() => JSON.stringify(window.__toggleMetrics)");
+var metricsJson = await session.Page.EvaluateAsync<string>("() => JSON.stringify(window.__hfxMetrics)");
 var metrics = JsonSerializer.Deserialize<JsonElement>(metricsJson);
 
 var screenshotDirectory = Environment.GetEnvironmentVariable("HTMLEXTENSIONS_TEST_SCREENSHOT_DIR");
 if (!string.IsNullOrWhiteSpace(screenshotDirectory)) {
     Directory.CreateDirectory(screenshotDirectory);
     await session.Page.ScreenshotAsync(new PageScreenshotOptions {
-        Path = Path.Combine(screenshotDirectory, $"toggleView-{width}x{height}.png"), FullPage = true
+        Path = Path.Combine(screenshotDirectory, $"{args[3]}-{width}x{height}.png"), FullPage = true
     });
 }
 

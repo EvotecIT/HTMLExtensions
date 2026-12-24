@@ -982,7 +982,9 @@
   function autoInitFromSettings(settings) {
     try {
       var api = new jQuery.fn.dataTable.Api(settings);
-      var tableId = settings && settings.nTable ? settings.nTable.getAttribute('id') : null;
+      // Public API only: DataTables 3 renamed the internal settings (nTable, oInit, ...).
+      var tableNode = api.table().node();
+      var tableId = tableNode ? tableNode.getAttribute('id') : null;
       if (!tableId) return;
       if (
         window.DataTablesColumnHighlighter &&
@@ -991,7 +993,7 @@
       ) {
         return;
       }
-      var oInit = settings.oInit || {};
+      var oInit = api.init() || {};
       var ch = oInit.columnHighlighter;
       if (!ch) return;
       var rules = ch.rules || ch.config || [];
@@ -1022,10 +1024,8 @@
         var doScan = function () {
           try {
             var apis = jQuery.fn.dataTable.tables({ api: true });
-            apis.every(function () {
-              try {
-                autoInitFromSettings(this.settings()[0]);
-              } catch (err) {}
+            apis.iterator('table', function (settings) {
+              autoInitFromSettings(settings);
             });
             return apis && apis.count && apis.count() > 0;
           } catch (err) {
