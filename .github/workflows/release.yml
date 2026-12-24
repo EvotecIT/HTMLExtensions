@@ -89,6 +89,20 @@ jobs:
       - name: Build dist
         run: npm run build
 
+      # Test the freshly built dist before anything is committed, tagged or published.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install browser through HtmlTinkerX
+        env:
+          HTMLTINKERX_PLAYWRIGHT_WITH_DEPS: 'true'
+        run: dotnet run --project tests/browser/HTMLExtensions.Browser.csproj --configuration Release -- --install
+
+      - name: Run tests
+        run: npm test
+
       - name: Copy dist into docs for site
         run: |
           mkdir -p docs/dist

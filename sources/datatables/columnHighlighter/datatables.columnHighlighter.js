@@ -18,6 +18,80 @@
     }
   }
 
+  // Extract the text of an HTML fragment. DOMParser documents are inert: unlike jQuery(html), parsing cell data
+  // here never loads images or runs inline event handlers.
+  function htmlToText(value) {
+    var s = '' + value;
+    if (!/[<&]/.test(s)) return s.trim();
+    var doc = new DOMParser().parseFromString('<body>' + s, 'text/html');
+    return (doc.body.textContent || '').trim();
+  }
+
+  // Inline styles written by this plugin, so they can be undone before a row is evaluated again.
+  // styleLogs: element -> [{ prop, value, priority, applied }]; styledByRow: row -> [elements]
+  var styleLogs = new WeakMap();
+  var styledByRow = new WeakMap();
+
+  function setTrackedStyles($elem, row, styles) {
+    $elem.each(function () {
+      var el = this;
+      var log = styleLogs.get(el);
+      if (!log) {
+        log = [];
+        styleLogs.set(el, log);
+      }
+      Object.keys(styles).forEach(function (name) {
+        var prop =
+          name.indexOf('--') === 0
+            ? name
+            : name.replace(/[A-Z]/g, function (c) {
+                return '-' + c.toLowerCase();
+              });
+        var known = log.some(function (entry) {
+          return entry.prop === prop;
+        });
+        if (!known) {
+          log.push({
+            prop: prop,
+            value: el.style.getPropertyValue(prop),
+            priority: el.style.getPropertyPriority(prop),
+          });
+        }
+        jQuery(el).css(name, styles[name]);
+      });
+      log.forEach(function (entry) {
+        entry.applied = el.style.getPropertyValue(entry.prop);
+      });
+      if (!row) return;
+      var elements = styledByRow.get(row);
+      if (!elements) {
+        elements = [];
+        styledByRow.set(row, elements);
+      }
+      if (elements.indexOf(el) === -1) elements.push(el);
+    });
+  }
+
+  function clearTrackedStyles(row) {
+    var elements = row && styledByRow.get(row);
+    if (!elements) return;
+    styledByRow.delete(row);
+    elements.forEach(function (el) {
+      var log = styleLogs.get(el) || [];
+      styleLogs.delete(el);
+      log
+        .filter(function (entry) {
+          // Leave properties alone when something else has changed them since.
+          return el.style.getPropertyValue(entry.prop) === entry.applied;
+        })
+        .reverse()
+        .forEach(function (entry) {
+          if (entry.value) el.style.setProperty(entry.prop, entry.value, entry.priority);
+          else el.style.removeProperty(entry.prop);
+        });
+    });
+  }
+
   // Parse numbers accepting both "." and "," decimal separators (and typical thousands separators)
   function parseLocaleNumber(input) {
     if (typeof input === 'number') return input;
@@ -37,6 +111,9 @@
         // dot decimal, comma thousands
         s = s.replace(/,/g, '');
       }
+    } else if (/^[+-]?\d{1,3}(?:(?:,\d{3}){2,}|(?:\.\d{3}){2,})$/.test(s)) {
+      // A repeated separator can only be grouping (1,234,567 or 1.234.567)
+      s = s.replace(/[.,]/g, '');
     } else if (hasComma && !hasDot) {
       // Only comma present -> treat as decimal separator
       s = s.replace(',', '.');
@@ -334,7 +411,12 @@
     } else if (condition['type'] == 'string') {
       if (!condition['caseSensitive']) {
         columnValue = String(columnValue).toLowerCase();
-        conditionValue = String(conditionValue).toLowerCase();
+        // Keep lists as lists so in/notin can search them.
+        conditionValue = Array.isArray(conditionValue)
+          ? conditionValue.map(function (v) {
+              return String(v).toLowerCase();
+            })
+          : String(conditionValue).toLowerCase();
       }
     } else if (condition['type'] == 'number') {
       if (Array.isArray(conditionValue)) {
@@ -371,7 +453,13 @@
         conditionValue = new Date(vd.year, vd.month - 1, vd.day, vd.hours, vd.minutes, vd.seconds);
       }
       var parsed = parseDateValue(columnValue, condition['dateTimeFormat']);
-      columnValue = parsed ? parsed : new Date(NaN);
+      // Compare timestamps: Date objects are only ever equal to themselves.
+      columnValue = parsed ? parsed.getTime() : NaN;
+      conditionValue = Array.isArray(conditionValue)
+        ? conditionValue.map(function (d) {
+            return d.getTime();
+          })
+        : conditionValue.getTime();
     }
     var left, right;
     if (reverseCondition) {
@@ -397,10 +485,14 @@
       return Array.isArray(right) && right.indexOf(left) != -1;
     } else if (operator == 'notin') {
       return Array.isArray(right) && right.indexOf(left) == -1;
-    } else if (operator == 'contains' || operator == 'like') {
+    } else if (operator == 'contains') {
+      return String(left).indexOf(String(right)) !== -1;
+    } else if (operator == 'notcontains') {
+      return String(left).indexOf(String(right)) === -1;
+    } else if (operator == 'like') {
       var rx = new RegExp(right);
       return rx.test(left);
-    } else if (operator == 'notcontains' || operator == 'notlike') {
+    } else if (operator == 'notlike') {
       var rx2 = new RegExp(right);
       return !rx2.test(left);
     } else if (operator == 'betweeninclusive') {
@@ -593,9 +685,7 @@
         if (Array.isArray(rowData)) {
           return rowData.map(function (v) {
             try {
-              return jQuery('<p>' + v + '</p>')
-                .text()
-                .trim();
+              return htmlToText(v);
             } catch (e) {
               return ('' + v).trim();
             }
@@ -633,7 +723,9 @@
     setupEventHandlers: function (tableId, table) {
       var self = this;
       if (table && table.on) {
-        table.on('responsive-display', function (e, datatable, row, showHide) {
+        // Setting up the same table again (e.g. after a view toggle) replaces the previous handlers.
+        table.off('.hfxColumnHighlighter');
+        table.on('responsive-display.dt.hfxColumnHighlighter', function (e, datatable, row, showHide) {
           try {
             if (showHide) {
               var tr = row.node();
@@ -643,7 +735,7 @@
             }
           } catch (err) {}
         });
-        table.on('draw.dt', function () {
+        table.on('draw.dt.hfxColumnHighlighter', function () {
           try {
             table.rows({ page: 'current' }).every(function () {
               var tr = this.node();
@@ -693,6 +785,8 @@
         return;
       }
       var childRow = $parentRow.next('tr.child');
+      clearTrackedStyles($parentRow[0]);
+      clearTrackedStyles(childRow[0]);
       var norm = this.normalizeRowData(rowData);
       var styleMap = {};
       function pushStyle(col, style, isPass) {
@@ -814,19 +908,22 @@
         var text = ($elem.text() || '').trim();
         if (text === target.column || normalizeName(text) === normTarget) {
           var $dataElem = $elem.siblings('.dtr-data').length > 0 ? $elem.siblings('.dtr-data') : $elem.next();
+          var row = childRow[0];
           if (target.backgroundColor) {
-            $dataElem.css('background-color', target.backgroundColor);
+            setTrackedStyles($dataElem, row, { 'background-color': target.backgroundColor });
           }
           if (target.textColor) {
-            $dataElem.css('color', target.textColor);
+            setTrackedStyles($dataElem, row, { color: target.textColor });
           }
           if (target.css) {
-            $dataElem.css(target.css);
+            setTrackedStyles($dataElem, row, target.css);
           }
           if (target.highlightParent) {
-            $elem.parent().css('background-color', target.backgroundColor);
+            if (target.backgroundColor) {
+              setTrackedStyles($elem.parent(), row, { 'background-color': target.backgroundColor });
+            }
             if (target.textColor) {
-              $elem.parent().css('color', target.textColor);
+              setTrackedStyles($elem.parent(), row, { color: target.textColor });
             }
           }
         }
@@ -837,39 +934,51 @@
         var idx =
           typeof target.column === 'number' ? target.column : headerNameToIndex(tableId, target.column);
         if (idx < 0) return;
-        var $cells = $parentRow.find('td');
-        if ($cells.length === 0) return;
-        var $cell = $cells.eq(idx);
+        var row = $parentRow[0];
+        var cfg = this.configurations[tableId];
+        var table = cfg && cfg.table;
+        // Hidden columns have no <td> in the row, so let DataTables map the column index to its cell.
+        var $cell =
+          table && table.cell ? jQuery(table.cell(row, idx).node()) : $parentRow.children('td').eq(idx);
         if ($cell && $cell.length > 0) {
           // Set foreground color first
           if (target.textColor) {
-            $cell.css('color', target.textColor);
+            setTrackedStyles($cell, row, { color: target.textColor });
           }
 
           // Background highlight: override Bootstrap 5.3 table striped overlay (box-shadow based)
           if (target.backgroundColor) {
             // Keep the classic background-color for non-Bootstrap tables or custom themes
-            $cell.css('background-color', target.backgroundColor);
+            setTrackedStyles($cell, row, { 'background-color': target.backgroundColor });
             // Neutralize per-cell accent var so striped/hover overlays don’t tint our color
             try {
-              $cell.css('--bs-table-accent-bg', 'transparent');
+              setTrackedStyles($cell, row, { '--bs-table-accent-bg': 'transparent' });
             } catch (e1) {
               /* noop */
             }
             // Explicitly draw the same full-cell inset overlay with our color so it stays consistent
             // across striped rows (Bootstrap uses this technique internally)
-            $cell.css('box-shadow', 'inset 0 0 0 9999px ' + target.backgroundColor);
+            setTrackedStyles($cell, row, { 'box-shadow': 'inset 0 0 0 9999px ' + target.backgroundColor });
           }
 
           // Custom CSS from the rule takes final precedence
           if (target.css) {
-            $cell.css(target.css);
+            setTrackedStyles($cell, row, target.css);
           }
         }
       } catch (e) {}
     },
+    // conditions: one condition, an array of conditions (combined with AND), or an array of
+    // { logic, conditions } containers.
     createConfig: function (conditions, targets) {
-      return [{ condition: conditions, targets: Array.isArray(targets) ? targets : [targets] }];
+      var list = Array.isArray(conditions) ? conditions : conditions ? [conditions] : [];
+      var isContainerList = list.length > 0 && Array.isArray(list[0].conditions);
+      return [
+        {
+          conditionsContainer: isContainerList ? list : [{ logic: 'AND', conditions: list }],
+          targets: Array.isArray(targets) ? targets : [targets],
+        },
+      ];
     },
   };
 

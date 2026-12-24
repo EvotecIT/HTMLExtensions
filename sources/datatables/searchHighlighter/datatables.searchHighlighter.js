@@ -177,12 +177,15 @@
       if (columnIndex === undefined || columnIndex === null || !api) return meta;
       var header = api.column ? api.column(columnIndex).header() : null;
       var settings = api.settings ? api.settings()[0] : null;
-      var aoColumn = settings && settings.aoColumns && settings.aoColumns[columnIndex] ? settings.aoColumns[columnIndex] : null;
+      var aoColumn =
+        settings && settings.aoColumns && settings.aoColumns[columnIndex]
+          ? settings.aoColumns[columnIndex]
+          : null;
 
       meta.headerName = header ? (header.textContent || '').trim() : '';
-      meta.columnName = aoColumn && (aoColumn.name || aoColumn.sName) ? (aoColumn.name || aoColumn.sName) : '';
+      meta.columnName = aoColumn && (aoColumn.name || aoColumn.sName) ? aoColumn.name || aoColumn.sName : '';
       meta.headerId = header && header.id ? header.id : '';
-      meta.columnId = header && header.getAttribute ? (header.getAttribute('data-column-id') || '') : '';
+      meta.columnId = header && header.getAttribute ? header.getAttribute('data-column-id') || '' : '';
     } catch (_) {}
 
     return meta;
@@ -500,8 +503,14 @@
         mark.setAttribute(HIT_ATTRIBUTE, '1');
       } catch (_) {}
       try {
-        if (match.rule && match.rule.source) mark.setAttribute('data-hfx-dt-search-source', match.rule.source);
-        if (match.rule && match.rule.columnIndex !== undefined && match.rule.columnIndex !== null && !isNaN(match.rule.columnIndex)) {
+        if (match.rule && match.rule.source)
+          mark.setAttribute('data-hfx-dt-search-source', match.rule.source);
+        if (
+          match.rule &&
+          match.rule.columnIndex !== undefined &&
+          match.rule.columnIndex !== null &&
+          !isNaN(match.rule.columnIndex)
+        ) {
           mark.setAttribute('data-hfx-dt-search-column', '' + match.rule.columnIndex);
         }
       } catch (_) {}
@@ -552,8 +561,19 @@
     } catch (_) {}
   }
 
+  // Stop highlighting and remove existing marks; setupEventHandlers() resumes it.
+  function detach(tableId) {
+    try {
+      var entry = window.DataTablesSearchHighlighter.configurations[tableId];
+      if (!entry || !entry.table) return;
+      entry.table.off('.hfxSearchHighlighter');
+      unwrapMarks(entry.table.table().body(), entry.opts && entry.opts.className);
+    } catch (_) {}
+  }
+
   window.DataTablesSearchHighlighter = {
     configurations: {},
+    detach: detach,
     init: function (tableId, opts, tableApi) {
       var options = normalizeOptions(opts);
       this.configurations[tableId] = { opts: options, table: tableApi };
@@ -566,16 +586,18 @@
     setupEventHandlers: function (tableId, api) {
       if (!api || !api.on) return;
       try {
-        api.on('draw.dt', function () {
+        // Setting up the same table again (e.g. after a view toggle) replaces the previous handlers.
+        api.off('.hfxSearchHighlighter');
+        api.on('draw.dt.hfxSearchHighlighter', function () {
           applyHighlighting(tableId);
         });
-        api.on('search.dt', function () {
+        api.on('search.dt.hfxSearchHighlighter', function () {
           applyHighlighting(tableId);
         });
-        api.on('column-visibility.dt', function () {
+        api.on('column-visibility.dt.hfxSearchHighlighter', function () {
           applyHighlighting(tableId);
         });
-        api.on('responsive-display', function (e, dt, row, showHide) {
+        api.on('responsive-display.dt.hfxSearchHighlighter', function (e, dt, row, showHide) {
           if (showHide) applyHighlighting(tableId);
         });
       } catch (_) {}

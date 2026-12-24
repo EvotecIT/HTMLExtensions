@@ -86,7 +86,7 @@
             // Example: emphasize errors if present
             {
               conditionsContainer: [
-                { logic: 'AND', conditions: [ { columnName: 'Error Message', operator: 'notcontains', type: 'string', value: '^$' } ] }
+                { logic: 'AND', conditions: [ { columnName: 'Error Message', operator: 'notlike', type: 'string', value: '^$' } ] }
               ],
               targets: [ { column: 'Error Message', backgroundColor: '#f8d7da', textColor: '#842029' } ]
             }

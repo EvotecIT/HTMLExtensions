@@ -44,6 +44,10 @@ npm run build
 
 Outputs go to `dist/` and include both readable and minified files.
 
+## Unit Tests
+
+`npm run test:unit` runs the sources against DataTables 1.x and 2.x in jsdom. It needs only Node.js.
+
 ## Browser Regression Tests
 
 Install the .NET 8 SDK as well as Node.js, then run:
@@ -51,10 +55,10 @@ Install the .NET 8 SDK as well as Node.js, then run:
 ```sh
 npm ci
 npm run build
-npm test
+npm run test:browser
 ```
 
-The Node.js tests keep the extension assertions in JavaScript and use the test-only
+`npm test` runs both suites. The Node.js tests keep the extension assertions in JavaScript and use the test-only
 HtmlTinkerX runner to install Chromium, open browser sessions, and collect results.
 They exercise the toggle workflow at desktop and compact viewport sizes. Linux
 environments that need browser system libraries can run the installation step with
