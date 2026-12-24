@@ -9,24 +9,11 @@
     <link rel="canonical" href="https://htmlextensions.evotec.xyz/toggleView/toggle-bootstrap5.html" />
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://htmlextensions.evotec.xyz/toggleView/toggle-bootstrap5.html#webpage","url":"https://htmlextensions.evotec.xyz/toggleView/toggle-bootstrap5.html","name":"Toggle View — Bootstrap 5 Buttons Theme","description":"HTMLExtensions example: Toggle View — Bootstrap 5 Buttons Theme. Explore the DataTables helper and its source.","inLanguage":"en","isPartOf":{"@id":"https://htmlextensions.evotec.xyz/#website"},"publisher":{"@id":"https://evotec.xyz/#organization"}}]}</script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css" />
-    <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.dataTables.min.css" />
-    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css" />
+    <script data-cfasync="false" src="../assets/datatables-demo.js" data-hfx="toggleView,columnHighlighter" data-buttons="html5,print,colVis" data-buttons-theme="bootstrap5"></script>
     <link data-prism-theme="light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" />
     <link data-prism-theme="dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" disabled />
     <link rel="stylesheet" href="../assets/site.css" />
-    <script data-cfasync="false" src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.bootstrap5.min.js"></script>
     <script data-cfasync="false" src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
-    <script data-cfasync="false" src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.colVis.min.js"></script>
-    <!-- HTMLExtensions scripts (local first, fallback to CDN) -->
-    <script data-cfasync="false" src="../../dist/datatables.toggleView.js"></script>
-    <script data-cfasync="false" src="../../dist/datatables.columnHighlighter.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/toolbar/prism-toolbar.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
@@ -40,10 +27,11 @@
       pre[class*="language-"] { margin: 10px 0; border-radius: 6px; }
     </style>
     <script>
-      $(function(){
+      window.hfxDemoReady(function(stateOptions){
         $('#tblToggle').DataTable({
           dom: 'Bfrtip',
           stateSave: true,
+          ...stateOptions,
           responsive: true,
           buttons: ['copyHtml5','csvHtml5','excelHtml5','colvis','print','toggleView'],
           data: [
@@ -80,8 +68,8 @@
 
       <section class="example-notes">
         <h3>Buttons setup (Bootstrap 5)</h3>
-<pre><code class="language-html">&lt;link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css" /&gt;
-&lt;script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.bootstrap5.min.js"&gt;&lt;/script&gt;
+<pre><code class="language-html">&lt;link rel="stylesheet" href="https://cdn.datatables.net/buttons/4.1.4/css/buttons.bootstrap5.min.css" /&gt;
+&lt;script src="https://cdn.datatables.net/buttons/4.1.4/js/buttons.bootstrap5.min.js"&gt;&lt;/script&gt;
 </code></pre>
 <pre><code class="language-js">$('#tblToggle').DataTable({
   dom: 'Bfrtip',

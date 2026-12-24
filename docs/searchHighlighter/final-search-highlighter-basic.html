@@ -8,16 +8,10 @@
     <meta name="description" content="HTMLExtensions example: HTMLExtensions — DataTables Search Highlighter (Basic). Explore the DataTables helper and its source." />
     <link rel="canonical" href="https://htmlextensions.evotec.xyz/searchHighlighter/final-search-highlighter-basic.html" />
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://htmlextensions.evotec.xyz/searchHighlighter/final-search-highlighter-basic.html#webpage","url":"https://htmlextensions.evotec.xyz/searchHighlighter/final-search-highlighter-basic.html","name":"HTMLExtensions — DataTables Search Highlighter (Basic)","description":"HTMLExtensions example: HTMLExtensions — DataTables Search Highlighter (Basic). Explore the DataTables helper and its source.","inLanguage":"en","isPartOf":{"@id":"https://htmlextensions.evotec.xyz/#website"},"publisher":{"@id":"https://evotec.xyz/#organization"}}]}</script>
-        <link rel="stylesheet" href="https://cdn.datatables.net/1.13.5/css/jquery.dataTables.min.css" />
-        <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.dataTables.min.css" />
-        <link rel="stylesheet" href="../../dist/datatables.searchHighlighter.css" />
+        <script data-cfasync="false" src="../assets/datatables-demo.js" data-hfx="searchHighlighter"></script>
         <link data-prism-theme="light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" />
         <link data-prism-theme="dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" disabled />
         <link rel="stylesheet" href="../assets/site.css" />
-        <script data-cfasync="false" src="https://cdn.jsdelivr.net/npm/jquery@3.7.0/dist/jquery.min.js"></script>
-        <script data-cfasync="false" src="https://cdn.datatables.net/1.13.5/js/jquery.dataTables.min.js"></script>
-        <script data-cfasync="false" src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
-        <script data-cfasync="false" src="../../dist/datatables.searchHighlighter.js"></script>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/toolbar/prism-toolbar.min.css" />
         <script data-cfasync="false" src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
         <script data-cfasync="false" src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
@@ -33,7 +27,7 @@
             pre[class*="language-"] { margin: 10px 0; border-radius: 6px; }
         </style>
         <script>
-            $(function () {
+            window.hfxDemoReady(function () {
                 $('#demoSearchHighlighterBasic').DataTable({
                     responsive: { details: { type: 'inline' } },
                     searching: true,
