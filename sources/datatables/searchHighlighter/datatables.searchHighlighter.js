@@ -98,12 +98,6 @@
     return element && element.querySelectorAll && element.ownerDocument;
   }
 
-  function getClassTokens(className) {
-    var raw = ('' + (className || '')).trim();
-    if (!raw) return [];
-    return raw.split(/\s+/g).filter(Boolean);
-  }
-
   function applyCssVars(element, vars) {
     if (!isValidElement(element)) return;
     if (!vars || typeof vars !== 'object') return;
@@ -184,7 +178,7 @@
       meta.headerName = header ? (header.textContent || '').trim() : '';
       meta.columnName = column ? column.name || column.sName || '' : '';
       meta.headerId = header && header.id ? header.id : '';
-      meta.columnId = header && header.getAttribute ? (header.getAttribute('data-column-id') || '') : '';
+      meta.columnId = header && header.getAttribute ? header.getAttribute('data-column-id') || '' : '';
     } catch (_) {}
 
     return meta;
@@ -332,49 +326,16 @@
     return rules;
   }
 
-  function unwrapMarks(root, className) {
+  function unwrapMarks(root) {
     if (!isValidElement(root)) return;
-
-    // Preferred: unwrap only nodes created by this plugin (no selector injection risk).
-    try {
-      var marksByAttr = root.querySelectorAll('[' + HIT_ATTRIBUTE + ']');
-      for (var i = 0; i < marksByAttr.length; i++) {
-        var el = marksByAttr[i];
-        var parent = el.parentNode;
-        if (!parent) continue;
-        var text = el.textContent || '';
-        parent.replaceChild(root.ownerDocument.createTextNode(text), el);
+    var marks = root.querySelectorAll('[' + HIT_ATTRIBUTE + ']');
+    for (var i = 0; i < marks.length; i++) {
+      var mark = marks[i];
+      if (mark.parentNode) {
+        mark.parentNode.replaceChild(root.ownerDocument.createTextNode(mark.textContent || ''), mark);
       }
-    } catch (_) {}
-
-    // Back-compat / fallback: unwrap by class tokens if provided.
-    var tokens = getClassTokens(className);
-    if (tokens.length > 0) {
-      try {
-        var candidates = root.querySelectorAll('mark, span');
-        for (var j = 0; j < candidates.length; j++) {
-          var node = candidates[j];
-          if (!node || !node.classList) continue;
-          var ok = true;
-          for (var t = 0; t < tokens.length; t++) {
-            if (!node.classList.contains(tokens[t])) {
-              ok = false;
-              break;
-            }
-          }
-          if (!ok) continue;
-          var p = node.parentNode;
-          if (!p) continue;
-          var txt = node.textContent || '';
-          p.replaceChild(root.ownerDocument.createTextNode(txt), node);
-        }
-      } catch (_) {}
     }
-
-    // Merge adjacent text nodes introduced by replacements.
-    try {
-      if (root.normalize) root.normalize();
-    } catch (_) {}
+    if (marks.length) root.normalize();
   }
 
   function shouldSkipTextNode(node) {
@@ -502,8 +463,14 @@
         mark.setAttribute(HIT_ATTRIBUTE, '1');
       } catch (_) {}
       try {
-        if (match.rule && match.rule.source) mark.setAttribute('data-hfx-dt-search-source', match.rule.source);
-        if (match.rule && match.rule.columnIndex !== undefined && match.rule.columnIndex !== null && !isNaN(match.rule.columnIndex)) {
+        if (match.rule && match.rule.source)
+          mark.setAttribute('data-hfx-dt-search-source', match.rule.source);
+        if (
+          match.rule &&
+          match.rule.columnIndex !== undefined &&
+          match.rule.columnIndex !== null &&
+          !isNaN(match.rule.columnIndex)
+        ) {
           mark.setAttribute('data-hfx-dt-search-column', '' + match.rule.columnIndex);
         }
       } catch (_) {}
@@ -536,7 +503,7 @@
       var className = ('' + (opts.className || DEFAULTS.className)).trim() || DEFAULTS.className;
 
       // Always clear previous marks first so we don't nest/duplicate.
-      unwrapMarks(tbody, className);
+      unwrapMarks(tbody);
 
       var nodes = collectTextNodes(tbody);
       for (var i = 0; i < nodes.length; i++) {
@@ -554,8 +521,27 @@
     } catch (_) {}
   }
 
+  // Stop highlighting and remove existing marks; setupEventHandlers() resumes it.
+  function detach(tableId) {
+    try {
+      var entry = window.DataTablesSearchHighlighter.configurations[tableId];
+      if (!entry || !entry.table) return;
+      entry.table.off('.hfxSearchHighlighter');
+      var body = entry.table.table().body();
+      unwrapMarks(body);
+      // DataTables can keep off-page rows and hidden cells outside the live body.
+      entry.table
+        .cells()
+        .nodes()
+        .each(function (cell) {
+          if (cell && (!body || !body.contains(cell))) unwrapMarks(cell);
+        });
+    } catch (_) {}
+  }
+
   window.DataTablesSearchHighlighter = {
     configurations: {},
+    detach: detach,
     init: function (tableId, opts, tableApi) {
       var options = normalizeOptions(opts);
       this.configurations[tableId] = { opts: options, table: tableApi };
@@ -568,16 +554,18 @@
     setupEventHandlers: function (tableId, api) {
       if (!api || !api.on) return;
       try {
-        api.on('draw.dt', function () {
+        // Setting up the same table again (e.g. after a view toggle) replaces the previous handlers.
+        api.off('.hfxSearchHighlighter');
+        api.on('draw.dt.hfxSearchHighlighter', function () {
           applyHighlighting(tableId);
         });
-        api.on('search.dt', function () {
+        api.on('search.dt.hfxSearchHighlighter', function () {
           applyHighlighting(tableId);
         });
-        api.on('column-visibility.dt', function () {
+        api.on('column-visibility.dt.hfxSearchHighlighter', function () {
           applyHighlighting(tableId);
         });
-        api.on('responsive-display', function (e, dt, row, showHide) {
+        api.on('responsive-display.dt.hfxSearchHighlighter', function (e, dt, row, showHide) {
           if (showHide) applyHighlighting(tableId);
         });
       } catch (_) {}

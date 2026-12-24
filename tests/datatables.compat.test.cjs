@@ -250,4 +250,32 @@ for (const version of dataTablesVersions) {
     const scrollX = { ...state, mode: 'ScrollX', label: 'Switch to Responsive', scrollBodies: 1 };
     assert.deepEqual(metrics.snapshots, [responsive, scrollX, responsive, scrollX]);
   });
+
+  test(`DataTables ${version.core}: toggleView keeps global and column search flags`, async () => {
+    const metrics = await runPage('toggle-search-flags', {
+      version,
+      extensions: ['responsive'],
+      body: htmlTable('tblFilters'),
+      scenario: async metrics => {
+        let api = $('#tblFilters').DataTable({ responsive: true });
+        const count = () => api.rows({ search: 'applied' }).count();
+        const checkToggle = () => {
+          const before = count();
+          api = window.hfxToggleView(api);
+          return [before, count()];
+        };
+
+        api.search('^b.ta', true, false).draw();
+        metrics.regex = checkToggle();
+        api.search('BETA', false, false, false).draw();
+        metrics.caseSensitive = checkToggle();
+        api.search('', false, true, true).column(2).search('^Heal.*$', true, false).draw();
+        metrics.columnRegex = checkToggle();
+      },
+    });
+
+    assert.deepEqual(metrics.regex, [1, 1]);
+    assert.deepEqual(metrics.caseSensitive, [0, 0]);
+    assert.deepEqual(metrics.columnRegex, [2, 2]);
+  });
 }

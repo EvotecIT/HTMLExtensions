@@ -226,7 +226,11 @@
   }
 
   function normalizeToolbarAlign(value) {
-    switch (String(value || '').trim().toLowerCase()) {
+    switch (
+      String(value || '')
+        .trim()
+        .toLowerCase()
+    ) {
       case 'left':
         return 'Left';
       case 'right':
@@ -239,7 +243,11 @@
   }
 
   function normalizeToolbarDensity(value) {
-    switch (String(value || '').trim().toLowerCase()) {
+    switch (
+      String(value || '')
+        .trim()
+        .toLowerCase()
+    ) {
       case 'compact':
         return 'Compact';
       case 'dense':
@@ -270,8 +278,7 @@
           ($bar.length ? $bar.attr('data-hfx-toolbar-filter-align') : null)
       );
       var density = normalizeToolbarDensity(
-        $wrap.attr('data-hfx-toolbar-density') ||
-          ($bar.length ? $bar.attr('data-hfx-toolbar-density') : null)
+        $wrap.attr('data-hfx-toolbar-density') || ($bar.length ? $bar.attr('data-hfx-toolbar-density') : null)
       );
 
       if (!density && $bar.length) {
@@ -375,10 +382,7 @@
         isScrollXEnabled(stInit.sScrollX) ||
         isScrollXEnabled(initFallback && initFallback.scrollX) ||
         isScrollXEnabled(initFallback && initFallback.sScrollX);
-      var scrollActive =
-        isScrollXEnabled(stScroll.x) ||
-        isScrollXEnabled(stScroll.xInner) ||
-        scrollInit;
+      var scrollActive = isScrollXEnabled(stScroll.x) || isScrollXEnabled(stScroll.xInner) || scrollInit;
       var responsiveConfigured = !!stInit.responsive;
       if (responsiveConfigured && !scrollActive) return 'Responsive';
       if (scrollActive && !responsiveConfigured) return 'ScrollX';
@@ -413,6 +417,35 @@
     } catch (_) {}
   }
 
+  function rebindSearchHighlighter(tableId, api) {
+    try {
+      var SH = global.DataTablesSearchHighlighter;
+      var cfg = SH && SH.configurations ? SH.configurations[tableId] : null;
+      if (!cfg) return;
+      cfg.table = api;
+      if (SH.setupEventHandlers) SH.setupEventHandlers(tableId, api);
+    } catch (_) {}
+  }
+
+  // DataTables 1.x uses Hungarian names for these flags; 2.x and 3.x use camelCase.
+  function readSearchFlags(search) {
+    function flag(hungarian, camel, fallback) {
+      if (search && typeof search[hungarian] === 'boolean') return search[hungarian];
+      if (search && typeof search[camel] === 'boolean') return search[camel];
+      return fallback;
+    }
+    return {
+      regex: flag('bRegex', 'regex', false),
+      smart: flag('bSmart', 'smart', true),
+      caseInsensitive: flag('bCaseInsensitive', 'caseInsensitive', true),
+    };
+  }
+
+  function restoreSearch(target, value, flags) {
+    flags = flags || readSearchFlags(null);
+    target.search(value, flags.regex, flags.smart, flags.caseInsensitive);
+  }
+
   function preserveState(api) {
     var state = {};
     try {
@@ -424,10 +457,17 @@
       state.start = info && typeof info.start === 'number' ? info.start : null;
       state.order = api.order();
       state.search = api.search();
+      var settings = (api.settings && api.settings()[0]) || {};
+      // DataTables 3 stores the global and per-column searches in one map.
+      var searches = settings.searches;
+      var columnSearches = searches || settings.aoPreSearchCols || [];
+      state.searchFlags = readSearchFlags(searches ? searches['*'] : settings.oPreviousSearch);
       state.colSearch = [];
+      state.colSearchFlags = [];
       state.colVisible = [];
       api.columns().every(function (idx) {
         state.colSearch[idx] = this.search();
+        state.colSearchFlags[idx] = readSearchFlags(columnSearches[idx]);
         state.colVisible[idx] = this.visible();
       });
       if (canPreserveSelections) {
@@ -621,10 +661,11 @@
         state.colVisible.forEach(function (v, i) {
           api.column(i).visible(v, false);
         });
-      if (typeof state.search === 'string') api.search(state.search, false, false);
+      if (typeof state.search === 'string') restoreSearch(api, state.search, state.searchFlags);
       if (Array.isArray(state.colSearch))
         state.colSearch.forEach(function (v, i) {
-          if (typeof v === 'string') api.column(i).search(v, false, false);
+          if (typeof v === 'string')
+            restoreSearch(api.column(i), v, state.colSearchFlags && state.colSearchFlags[i]);
         });
       if (Array.isArray(state.order)) api.order(state.order);
       if (typeof state.pageLen === 'number' && api.page && api.page.len) api.page.len(state.pageLen);
@@ -725,6 +766,13 @@
     var responsiveCfg = resolveResponsiveConfig(init, st);
     var toggleCfg = resolveToggleViewConfig(init, st);
 
+    // Remove search marks first, otherwise DOM-sourced tables would read them back as cell data.
+    // Detaching matters too: DataTables 1.x fires events during destroy() that would re-add them.
+    try {
+      var SH = global.DataTablesSearchHighlighter;
+      if (id && SH && SH.detach) SH.detach(id);
+    } catch (_) {}
+
     api.destroy();
     if (modeBefore === 'ScrollX' || hadScrollWrapper) {
       cleanupScrollArtifacts(table);
@@ -752,7 +800,10 @@
       if (id) localStorage.setItem('hfx:dt:' + id + ':mode', modeAfter);
     } catch (_) {}
 
-    if (id) rebindHighlighter(id, newApi);
+    if (id) {
+      rebindHighlighter(id, newApi);
+      rebindSearchHighlighter(id, newApi);
+    }
     restoreState(newApi, state);
 
     try {

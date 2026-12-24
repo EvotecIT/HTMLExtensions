@@ -74,6 +74,7 @@ Each condition supports:
 - `columnName` or `columnId`: pick either; the other is auto-filled
 - `operator`: `eq`, `ne`, `gt`, `lt`, `le`, `ge`, `in`, `notin`, `contains`, `notcontains`, `like`, `notlike`, `between`, `betweenInclusive`
 - `type`: `string`, `number`, `bool`, `date`
+- `contains`/`notcontains` match literal text; use `like`/`notlike` for regular expressions
 - `value`: scalar or array; for `date` use `valueDate`
 - `valueDate`: `{ year, month, day, hours, minutes, seconds }` or array of those
 - `caseSensitive`: `true/false` (for `string`)
