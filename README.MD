@@ -11,6 +11,20 @@ A reusable JavaScript extension for DataTables that highlights specific columns 
 - Applies to visible cells on init/draw and to responsive child rows on expand
 - Optional helper to toggle Responsive/ScrollX at runtime while preserving state (`datatables.toggleView.js`)
 
+## Supported DataTables versions
+
+All extensions are tested in a browser against each supported DataTables major version:
+
+| DataTables | Responsive | Buttons | Select |
+| ---------- | ---------- | ------- | ------ |
+| 1.13.x     | 2.5.x      | 2.4.x   | 1.7.x  |
+| 2.3.x      | 3.0.x      | 3.2.x   | 3.1.x  |
+| 3.1.x      | 4.1.x      | 4.1.x   | 4.1.x  |
+
+DataTables 3 no longer needs jQuery, but these extensions still do. Load jQuery before DataTables so that
+DataTables registers itself with it. Tables can be created with either `$('#table').DataTable({ ... })` or
+`new DataTable('#table', { ... })`.
+
 ## Quick Start
 
 1) Include scripts (jQuery, DataTables, Responsive optional, this plugin):

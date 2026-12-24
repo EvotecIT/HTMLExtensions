@@ -177,13 +177,12 @@
       if (columnIndex === undefined || columnIndex === null || !api) return meta;
       var header = api.column ? api.column(columnIndex).header() : null;
       var settings = api.settings ? api.settings()[0] : null;
-      var aoColumn =
-        settings && settings.aoColumns && settings.aoColumns[columnIndex]
-          ? settings.aoColumns[columnIndex]
-          : null;
+      // DataTables 3 renamed settings.aoColumns to settings.columns.
+      var columns = settings ? settings.aoColumns || settings.columns : null;
+      var column = columns && columns[columnIndex] ? columns[columnIndex] : null;
 
       meta.headerName = header ? (header.textContent || '').trim() : '';
-      meta.columnName = aoColumn && (aoColumn.name || aoColumn.sName) ? aoColumn.name || aoColumn.sName : '';
+      meta.columnName = column ? column.name || column.sName || '' : '';
       meta.headerId = header && header.id ? header.id : '';
       meta.columnId = header && header.getAttribute ? header.getAttribute('data-column-id') || '' : '';
     } catch (_) {}
@@ -612,7 +611,9 @@
   function autoInitFromSettings(settings) {
     try {
       var api = new jQuery.fn.dataTable.Api(settings);
-      var tableId = settings && settings.nTable ? settings.nTable.getAttribute('id') : null;
+      // Public API only: DataTables 3 renamed the internal settings (nTable, oInit, ...).
+      var tableNode = api.table().node();
+      var tableId = tableNode ? tableNode.getAttribute('id') : null;
       if (!tableId) return;
 
       var existing =
@@ -621,7 +622,7 @@
           : null;
       if (existing) return;
 
-      var oInit = settings.oInit || {};
+      var oInit = api.init() || {};
       var cfg = oInit.searchHighlighter;
       if (cfg === undefined && oInit.searchHighlight === true) {
         // Back-compat: accept DataTables plugin-style flag.
@@ -649,10 +650,8 @@
         var doScan = function () {
           try {
             var apis = jQuery.fn.dataTable.tables({ api: true });
-            apis.every(function () {
-              try {
-                autoInitFromSettings(this.settings()[0]);
-              } catch (_) {}
+            apis.iterator('table', function (settings) {
+              autoInitFromSettings(settings);
             });
             return apis && apis.count && apis.count() > 0;
           } catch (_) {

@@ -60,7 +60,8 @@ npm run test:browser
 
 `npm test` runs both suites. The Node.js tests keep the extension assertions in JavaScript and use the test-only
 HtmlTinkerX runner to install Chromium, open browser sessions, and collect results.
-They exercise the toggle workflow at desktop and compact viewport sizes. Linux
+They exercise the extensions against every supported DataTables major version (the version list is in
+`tests/support/browser.cjs`), and the toggle workflow at desktop and compact viewport sizes. Linux
 environments that need browser system libraries can run the installation step with
 `HTMLTINKERX_PLAYWRIGHT_WITH_DEPS=true`, as the test workflow does. These tools are
 development requirements; the published npm package contains only `dist/`.

@@ -66,6 +66,16 @@
     return mode === 'ScrollX' ? 'Switch to Responsive' : 'Switch to ScrollX';
   }
 
+  // DataTables 3 renamed the internal settings: oInit -> init, oScroll.sX -> scroll.x.
+  function getSettingsInit(settings) {
+    return (settings && (settings.oInit || settings.init)) || {};
+  }
+
+  function getSettingsScroll(settings) {
+    var scroll = (settings && (settings.oScroll || settings.scroll)) || {};
+    return { x: scroll.sX || scroll.x, xInner: scroll.sXInner || scroll.xInner };
+  }
+
   function isScrollXEnabled(value) {
     return !(value === false || value == null || value === '' || value === 0 || value === '0');
   }
@@ -79,8 +89,8 @@
       var candidates = [
         init && init.scrollX,
         init && init.sScrollX,
-        settings && settings.oInit && settings.oInit.scrollX,
-        settings && settings.oInit && settings.oInit.sScrollX,
+        getSettingsInit(settings).scrollX,
+        getSettingsInit(settings).sScrollX,
       ];
       for (var i = 0; i < candidates.length; i++) {
         if (isScrollXEnabled(candidates[i])) return candidates[i] === true ? '100%' : candidates[i];
@@ -94,8 +104,8 @@
       var candidates = [
         init && init.scrollCollapse,
         init && init.bScrollCollapse,
-        settings && settings.oInit && settings.oInit.scrollCollapse,
-        settings && settings.oInit && settings.oInit.bScrollCollapse,
+        getSettingsInit(settings).scrollCollapse,
+        getSettingsInit(settings).bScrollCollapse,
       ];
       for (var i = 0; i < candidates.length; i++) {
         if (typeof candidates[i] === 'boolean') return candidates[i];
@@ -109,8 +119,8 @@
       var candidates = [
         init && init.scrollY,
         init && init.sScrollY,
-        settings && settings.oInit && settings.oInit.scrollY,
-        settings && settings.oInit && settings.oInit.sScrollY,
+        getSettingsInit(settings).scrollY,
+        getSettingsInit(settings).sScrollY,
       ];
       for (var i = 0; i < candidates.length; i++) {
         if (isScrollYEnabled(candidates[i])) return candidates[i];
@@ -356,9 +366,8 @@
       return init.responsiveConfig;
     if (init && init.responsive && typeof init.responsive === 'object') return init.responsive;
     try {
-      var oInit = settings && settings.oInit ? settings.oInit : null;
-      if (oInit && oInit.responsive && typeof oInit.responsive === 'object')
-        return deepClone(oInit.responsive);
+      var oInit = getSettingsInit(settings);
+      if (oInit.responsive && typeof oInit.responsive === 'object') return deepClone(oInit.responsive);
     } catch (_) {}
     return { details: { type: 'inline' } };
   }
@@ -366,16 +375,15 @@
   function detectMode(api, initFallback) {
     try {
       var st = api.settings ? api.settings()[0] : null;
+      var stInit = getSettingsInit(st);
+      var stScroll = getSettingsScroll(st);
       var scrollInit =
-        isScrollXEnabled(st && st.oInit && st.oInit.scrollX) ||
-        isScrollXEnabled(st && st.oInit && st.oInit.sScrollX) ||
+        isScrollXEnabled(stInit.scrollX) ||
+        isScrollXEnabled(stInit.sScrollX) ||
         isScrollXEnabled(initFallback && initFallback.scrollX) ||
         isScrollXEnabled(initFallback && initFallback.sScrollX);
-      var scrollActive =
-        isScrollXEnabled(st && st.oScroll && st.oScroll.sX) ||
-        isScrollXEnabled(st && st.oScroll && st.oScroll.sXInner) ||
-        scrollInit;
-      var responsiveConfigured = !!(st && st.oInit && st.oInit.responsive && st.oInit.responsive !== false);
+      var scrollActive = isScrollXEnabled(stScroll.x) || isScrollXEnabled(stScroll.xInner) || scrollInit;
+      var responsiveConfigured = !!stInit.responsive;
       if (responsiveConfigured && !scrollActive) return 'Responsive';
       if (scrollActive && !responsiveConfigured) return 'ScrollX';
       if (scrollActive) return 'ScrollX';
@@ -419,7 +427,7 @@
     } catch (_) {}
   }
 
-  // DataTables 1.x stores search flags with Hungarian names, 2.x with camelCase names.
+  // DataTables 1.x uses Hungarian names for these flags; 2.x and 3.x use camelCase.
   function readSearchFlags(search) {
     function flag(hungarian, camel, fallback) {
       if (search && typeof search[hungarian] === 'boolean') return search[hungarian];
@@ -449,9 +457,11 @@
       state.start = info && typeof info.start === 'number' ? info.start : null;
       state.order = api.order();
       state.search = api.search();
-      var searchSettings = api.settings ? api.settings()[0] : null;
-      var columnSearches = (searchSettings && searchSettings.aoPreSearchCols) || [];
-      state.searchFlags = readSearchFlags(searchSettings && searchSettings.oPreviousSearch);
+      var settings = (api.settings && api.settings()[0]) || {};
+      // DataTables 3 stores the global and per-column searches in one map.
+      var searches = settings.searches;
+      var columnSearches = searches || settings.aoPreSearchCols || [];
+      state.searchFlags = readSearchFlags(searches ? searches['*'] : settings.oPreviousSearch);
       state.colSearch = [];
       state.colSearchFlags = [];
       state.colVisible = [];
@@ -464,7 +474,8 @@
         try {
           state.selectedRowIds =
             api.rows && api.rows({ selected: true }).ids
-              ? deepClone(api.rows({ selected: true }).ids().toArray())
+              ? // Hash-prefixed, so the ids can be passed back to rows() as selectors.
+                deepClone(api.rows({ selected: true }).ids(true).toArray())
               : [];
         } catch (_) {
           state.selectedRowIds = [];
