@@ -127,6 +127,26 @@ for (const [versionName, dataTablesSource] of Object.entries(dataTablesVersions)
       assert.deepEqual(highlighted(window), ['x']);
     });
 
+    await t.test('clearing shorthand styles restores inline longhands and priority', async (ctx) => {
+      const { api } = await createTable(
+        ctx,
+        [['x', 'b', 'c']],
+        [rule({ operator: 'eq', value: 'x' }, { css: { margin: '12px', border: '1px solid red' } })],
+        {
+          createdRow(row) {
+            row.cells[0].style.cssText = 'margin-left: 7px; border-left-color: green !important;';
+          },
+        }
+      );
+      const { style } = api.cell(0, 0).node();
+      assert.equal(style.marginLeft, '12px');
+      api.cell(0, 0).data('y').draw();
+      assert.equal(style.marginLeft, '7px');
+      assert.equal(style.marginTop, '');
+      assert.equal(style.borderLeftColor, 'green');
+      assert.equal(style.getPropertyPriority('border-left-color'), 'important');
+    });
+
     await t.test('responsive child rows are highlighted and cleared', async (ctx) => {
       const { window, api } = await createTable(
         ctx,
@@ -276,6 +296,32 @@ for (const [versionName, dataTablesSource] of Object.entries(dataTablesVersions)
       assert.deepEqual(marks(window), ['foo']);
       api = window.hfxToggleView(api);
       assert.equal(api.cell(0, 0).data(), 'foo');
+    });
+
+    await t.test('toggling clears marks from detached rows and hidden cells', (ctx) => {
+      const window = createWindow(ctx, [
+        '<table id="t"><thead><tr><th>A</th><th>B</th></tr></thead><tbody>',
+        '<tr><td>foo first</td><td>foo hidden</td></tr><tr><td>foo second</td><td>other</td></tr>',
+        '</tbody></table>',
+      ].join(''));
+      let api = window.$('#t').DataTable({ searchHighlighter: true, pageLength: 1 });
+      api.search('foo').draw();
+      assert.deepEqual(marks(window), ['foo', 'foo']);
+      api.page(1).draw('page');
+      api.column(1).visible(false);
+      assert.equal(api.cell(0, 0).node().querySelector('mark').textContent, 'foo');
+      assert.equal(api.cell(0, 1).node().querySelector('mark').textContent, 'foo');
+      api = window.hfxToggleView(api);
+      assert.deepEqual(Array.from(api.row(0).data()), ['foo first', 'foo hidden']);
+    });
+
+    await t.test('toggling keeps author markup that shares the highlight class', (ctx) => {
+      const window = createWindow(ctx,
+        '<table id="t"><thead><tr><th>A</th></tr></thead><tbody><tr><td><span class="shared">foo</span></td></tr></tbody></table>'
+      );
+      let api = window.$('#t').DataTable({ searchHighlighter: { enabled: false, className: 'shared' } });
+      api = window.hfxToggleView(api);
+      assert.equal(api.cell(0, 0).data(), '<span class="shared">foo</span>');
     });
 
     await t.test('toggling does not accumulate event handlers', async (ctx) => {

@@ -31,7 +31,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           # For npm Trusted Publishing (OIDC), avoid registry auth token wiring here.
           # npm CLI will request an OIDC token during `npm publish --provenance`.
 

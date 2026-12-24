@@ -27,48 +27,53 @@
     return (template.content.textContent || '').trim();
   }
 
-  // Inline styles written by this plugin, so they can be undone before a row is evaluated again.
-  // styleLogs: element -> [{ prop, value, priority, applied }]; styledByRow: row -> [elements]
+  // Track inline declarations changed by the highlighter, including shorthand effects.
   var styleLogs = new WeakMap();
   var styledByRow = new WeakMap();
 
+  function inlineDeclarations(style) {
+    var declarations = new Map();
+    for (var i = 0; i < style.length; i++) {
+      var name = style.item(i);
+      declarations.set(name, {
+        value: style.getPropertyValue(name),
+        priority: style.getPropertyPriority(name),
+      });
+    }
+    return declarations;
+  }
+
+  function sameDeclaration(left, right) {
+    return (
+      left === right || !!(left && right && left.value === right.value && left.priority === right.priority)
+    );
+  }
+
   function setTrackedStyles($elem, row, styles) {
     $elem.each(function () {
-      var el = this;
-      var log = styleLogs.get(el);
-      if (!log) {
-        log = [];
-        styleLogs.set(el, log);
-      }
-      Object.keys(styles).forEach(function (name) {
-        var prop =
-          name.indexOf('--') === 0
-            ? name
-            : name.replace(/[A-Z]/g, function (c) {
-                return '-' + c.toLowerCase();
-              });
-        var known = log.some(function (entry) {
-          return entry.prop === prop;
+      var style = this.style;
+      var before = inlineDeclarations(style);
+      jQuery(this).css(styles);
+      var after = inlineDeclarations(style);
+      var log = styleLogs.get(this) || new Map();
+      new Set([].concat(Array.from(before.keys()), Array.from(after.keys()))).forEach(function (name) {
+        var original = before.get(name);
+        var applied = after.get(name);
+        if (sameDeclaration(original, applied)) return;
+        var previous = log.get(name);
+        log.set(name, {
+          original: previous && sameDeclaration(previous.applied, original) ? previous.original : original,
+          applied: applied,
         });
-        if (!known) {
-          log.push({
-            prop: prop,
-            value: el.style.getPropertyValue(prop),
-            priority: el.style.getPropertyPriority(prop),
-          });
-        }
-        jQuery(el).css(name, styles[name]);
       });
-      log.forEach(function (entry) {
-        entry.applied = el.style.getPropertyValue(entry.prop);
-      });
-      if (!row) return;
+      if (!log.size || !row) return;
+      styleLogs.set(this, log);
       var elements = styledByRow.get(row);
       if (!elements) {
-        elements = [];
+        elements = new Set();
         styledByRow.set(row, elements);
       }
-      if (elements.indexOf(el) === -1) elements.push(el);
+      elements.add(this);
     });
   }
 
@@ -77,18 +82,32 @@
     if (!elements) return;
     styledByRow.delete(row);
     elements.forEach(function (el) {
-      var log = styleLogs.get(el) || [];
+      var log = styleLogs.get(el);
+      if (!log) return;
       styleLogs.delete(el);
-      log
-        .filter(function (entry) {
-          // Leave properties alone when something else has changed them since.
-          return el.style.getPropertyValue(entry.prop) === entry.applied;
-        })
-        .reverse()
-        .forEach(function (entry) {
-          if (entry.value) el.style.setProperty(entry.prop, entry.value, entry.priority);
-          else el.style.removeProperty(entry.prop);
-        });
+      var style = el.style;
+      var retained = inlineDeclarations(style);
+      var restore = new Map();
+      log.forEach(function (entry, name) {
+        // A later inline change belongs to its writer, including a change in priority.
+        if (!sameDeclaration(retained.get(name), entry.applied)) return;
+        retained.delete(name);
+        restore.set(name, entry.original);
+      });
+      restore.forEach(function (_, name) {
+        style.removeProperty(name);
+      });
+      restore.forEach(function (entry, name) {
+        if (entry) style.setProperty(name, entry.value, entry.priority);
+      });
+      retained.forEach(function (entry, name) {
+        if (
+          style.getPropertyValue(name) !== entry.value ||
+          style.getPropertyPriority(name) !== entry.priority
+        ) {
+          style.setProperty(name, entry.value, entry.priority);
+        }
+      });
     });
   }
 

@@ -98,12 +98,6 @@
     return element && element.querySelectorAll && element.ownerDocument;
   }
 
-  function getClassTokens(className) {
-    var raw = ('' + (className || '')).trim();
-    if (!raw) return [];
-    return raw.split(/\s+/g).filter(Boolean);
-  }
-
   function applyCssVars(element, vars) {
     if (!isValidElement(element)) return;
     if (!vars || typeof vars !== 'object') return;
@@ -332,49 +326,16 @@
     return rules;
   }
 
-  function unwrapMarks(root, className) {
+  function unwrapMarks(root) {
     if (!isValidElement(root)) return;
-
-    // Preferred: unwrap only nodes created by this plugin (no selector injection risk).
-    try {
-      var marksByAttr = root.querySelectorAll('[' + HIT_ATTRIBUTE + ']');
-      for (var i = 0; i < marksByAttr.length; i++) {
-        var el = marksByAttr[i];
-        var parent = el.parentNode;
-        if (!parent) continue;
-        var text = el.textContent || '';
-        parent.replaceChild(root.ownerDocument.createTextNode(text), el);
+    var marks = root.querySelectorAll('[' + HIT_ATTRIBUTE + ']');
+    for (var i = 0; i < marks.length; i++) {
+      var mark = marks[i];
+      if (mark.parentNode) {
+        mark.parentNode.replaceChild(root.ownerDocument.createTextNode(mark.textContent || ''), mark);
       }
-    } catch (_) {}
-
-    // Back-compat / fallback: unwrap by class tokens if provided.
-    var tokens = getClassTokens(className);
-    if (tokens.length > 0) {
-      try {
-        var candidates = root.querySelectorAll('mark, span');
-        for (var j = 0; j < candidates.length; j++) {
-          var node = candidates[j];
-          if (!node || !node.classList) continue;
-          var ok = true;
-          for (var t = 0; t < tokens.length; t++) {
-            if (!node.classList.contains(tokens[t])) {
-              ok = false;
-              break;
-            }
-          }
-          if (!ok) continue;
-          var p = node.parentNode;
-          if (!p) continue;
-          var txt = node.textContent || '';
-          p.replaceChild(root.ownerDocument.createTextNode(txt), node);
-        }
-      } catch (_) {}
     }
-
-    // Merge adjacent text nodes introduced by replacements.
-    try {
-      if (root.normalize) root.normalize();
-    } catch (_) {}
+    if (marks.length) root.normalize();
   }
 
   function shouldSkipTextNode(node) {
@@ -542,7 +503,7 @@
       var className = ('' + (opts.className || DEFAULTS.className)).trim() || DEFAULTS.className;
 
       // Always clear previous marks first so we don't nest/duplicate.
-      unwrapMarks(tbody, className);
+      unwrapMarks(tbody);
 
       var nodes = collectTextNodes(tbody);
       for (var i = 0; i < nodes.length; i++) {
@@ -566,7 +527,15 @@
       var entry = window.DataTablesSearchHighlighter.configurations[tableId];
       if (!entry || !entry.table) return;
       entry.table.off('.hfxSearchHighlighter');
-      unwrapMarks(entry.table.table().body(), entry.opts && entry.opts.className);
+      var body = entry.table.table().body();
+      unwrapMarks(body);
+      // DataTables can keep off-page rows and hidden cells outside the live body.
+      entry.table
+        .cells()
+        .nodes()
+        .each(function (cell) {
+          if (cell && (!body || !body.contains(cell))) unwrapMarks(cell);
+        });
     } catch (_) {}
   }
 
