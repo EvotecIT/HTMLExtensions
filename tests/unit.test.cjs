@@ -6,24 +6,29 @@ const { JSDOM } = require('jsdom');
 
 const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
-const jquerySource = read('node_modules', 'jquery', 'dist', 'jquery.js');
 const pluginSources = ['columnHighlighter', 'searchHighlighter', 'toggleView'].map((name) =>
   read('sources', 'datatables', name, `datatables.${name}.js`)
 );
 const dataTablesVersions = {
-  'DataTables 1.x': read('node_modules', 'datatables.net-v1', 'js', 'jquery.dataTables.js'),
-  'DataTables 2.x': read('node_modules', 'datatables.net-v2', 'js', 'dataTables.js'),
+  'DataTables 1.x': {
+    jquery: read('node_modules', 'jquery-v3', 'dist', 'jquery.js'),
+    dataTables: read('node_modules', 'datatables.net-v1', 'js', 'jquery.dataTables.js'),
+  },
+  'DataTables 2.x': {
+    jquery: read('node_modules', 'jquery', 'dist', 'jquery.js'),
+    dataTables: read('node_modules', 'datatables.net-v2', 'js', 'dataTables.js'),
+  },
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const columns = ['A', 'B', 'C'].map((title) => ({ title }));
 
-for (const [versionName, dataTablesSource] of Object.entries(dataTablesVersions)) {
+for (const [versionName, { jquery, dataTables }] of Object.entries(dataTablesVersions)) {
   test(versionName, async (t) => {
     function createWindow(ctx, html = '<table id="t"></table>') {
       const { window } = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/' });
       ctx.after(() => window.close());
-      [jquerySource, dataTablesSource, ...pluginSources].forEach((source) => window.eval(source));
+      [jquery, dataTables, ...pluginSources].forEach((source) => window.eval(source));
       return window;
     }
 
