@@ -50,7 +50,7 @@ Outputs go to `dist/` and include both readable and minified files.
 
 ## Browser Regression Tests
 
-Install the .NET 8 SDK as well as Node.js, then run:
+Install the .NET 10 SDK as well as Node.js, then run:
 
 ```sh
 npm ci
